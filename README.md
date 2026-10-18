@@ -188,5 +188,3 @@ Open the HTML file in a browser and press Connect (\`ws\://localhost:9090\`). Th
 \## License\
 \
 Released under the MIT License (see [LICENSE]\(LICENSE)).\
-
-4il mudo3 el third party da mn hna 5als
