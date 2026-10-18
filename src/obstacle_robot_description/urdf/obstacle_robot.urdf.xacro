@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+
+<robot name="obstacle_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find obstacle_robot_description)/urdf/material.xacro"/>
+  <xacro:include filename="$(find obstacle_robot_description)/urdf/obstacle_robot_mobile_base.xacro"/>
+  <xacro:include filename="$(find obstacle_robot_description)/urdf/lidar.xacro"/>
+  <xacro:include filename="$(find obstacle_robot_description)/urdf/obstacle_robot_gazebo.xacro"/>
+
+</robot>

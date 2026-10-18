@@ -1,0 +1,12 @@
+# obstacle_avoidance.yaml
+# Tunable parameters for obstacle_avoidance_node.
+# Node name here MUST match the `name=` given to the Node() in
+# launch/obstacle_avoidance.launch.py.
+obstacle_avoidance_node:
+  ros__parameters:
+    safe_distance: 0.6        # m   - stop & turn once front reading drops below this
+    linear_speed: 0.18         # m/s - forward cruise speed
+    angular_speed: 0.6          # rad/s - in-place turn speed while avoiding
+    front_angle_range: 60.0     # deg - total width of the "front" detection cone
+    side_angle_range: 75.0      # deg - width of each side cone used to pick a direction
+    control_rate: 10.0          # Hz  - control loop rate
