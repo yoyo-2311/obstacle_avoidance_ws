@@ -4,6 +4,10 @@ A differential-drive robot uses a simulated 2D LiDAR to avoid obstacles inside t
 
 ![Robot in the Edges Academy world](docs/images/gazebo_edges_world.png)
 
+## Demo video
+
+[Download the obstacle avoidance demo](docs/videos/Obstacle_avoidance_video.webm?raw=true).
+
 ## Build and run
 
 Use Ubuntu 24.04 with ROS 2 Jazzy, `rosdep`, and `colcon` installed. Keep the workspace path free of spaces. From the workspace root, run:
