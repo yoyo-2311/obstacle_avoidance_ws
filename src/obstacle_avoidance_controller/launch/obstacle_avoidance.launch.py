@@ -27,8 +27,6 @@ def generate_launch_description():
         name='obstacle_avoidance_node',
         output='screen',
         parameters=[config, {'use_sim_time': True}],
-        # Command topic of diff_drive_controller (TwistStamped on Jazzy).
-        remappings=[('cmd_vel', '/diff_drive_controller/cmd_vel')],
     )
 
     return LaunchDescription([obstacle_avoidance_node])

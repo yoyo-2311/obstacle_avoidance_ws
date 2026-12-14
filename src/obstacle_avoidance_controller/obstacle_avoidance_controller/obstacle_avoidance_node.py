@@ -5,10 +5,7 @@ obstacle_avoidance_node.py
 Reactive LiDAR-based obstacle avoidance:
   - Subscribes to /scan (sensor_msgs/msg/LaserScan).
   - Splits the scan into front / left / right sectors.
-  - Publishes geometry_msgs/msg/TwistStamped on the relative topic
-    "cmd_vel" (ROS 2 Jazzy's diff_drive_controller requires the stamped
-    message type -- remap "cmd_vel" to your controller's real topic,
-    e.g. /diff_drive_controller/cmd_vel, from the launch file).
+  - Publishes geometry_msgs/msg/Twist on /cmd_vel.
   - Moves forward while the front sector is clear.
   - Stops and rotates in place toward whichever side (left/right) has
     more free space whenever the front sector reports an obstacle
@@ -20,8 +17,9 @@ Reactive LiDAR-based obstacle avoidance:
 import math
 
 import rclpy
-from geometry_msgs.msg import TwistStamped
+from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import SetParametersResult
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
@@ -41,7 +39,6 @@ class ObstacleAvoidanceNode(Node):
         self.declare_parameter('front_angle_range', 60.0)     # deg - TOTAL width of the front sector
         self.declare_parameter('side_angle_range', 75.0)      # deg - width of each side sector
         self.declare_parameter('control_rate', 10.0)          # Hz  - control loop frequency
-        self.declare_parameter('frame_id', 'base_link')       # header.frame_id for TwistStamped
 
         self.safe_distance = self.get_parameter('safe_distance').value
         self.linear_speed = self.get_parameter('linear_speed').value
@@ -49,7 +46,6 @@ class ObstacleAvoidanceNode(Node):
         self.front_half_width = math.radians(self.get_parameter('front_angle_range').value) / 2.0
         self.side_span = math.radians(self.get_parameter('side_angle_range').value)
         control_rate = self.get_parameter('control_rate').value
-        self.frame_id = self.get_parameter('frame_id').value
 
         self.add_on_set_parameters_callback(self._on_parameter_change)
 
@@ -60,9 +56,7 @@ class ObstacleAvoidanceNode(Node):
         # ---------------- ROS I/O ----------------
         self.scan_sub = self.create_subscription(
             LaserScan, '/scan', self._scan_callback, qos_profile_sensor_data)
-        # Relative topic name ("cmd_vel", no leading slash) so the launch
-        # file can remap it to whatever the active controller expects.
-        self.cmd_pub = self.create_publisher(TwistStamped, 'cmd_vel', 10)
+        self.cmd_pub = self.create_publisher(Twist, 'cmd_vel', 10)
         self.timer = self.create_timer(1.0 / control_rate, self._control_loop)
 
         self.get_logger().info(
@@ -120,12 +114,10 @@ class ObstacleAvoidanceNode(Node):
     # ------------------------------------------------------------------
     def _control_loop(self):
         scan = self._latest_scan
-        cmd = TwistStamped()
-        cmd.header.frame_id = self.frame_id
+        cmd = Twist()
 
         if scan is None:
             # No LiDAR data yet -- stay stopped rather than drive blind.
-            cmd.header.stamp = self.get_clock().now().to_msg()
             self.cmd_pub.publish(cmd)
             return
 
@@ -133,8 +125,8 @@ class ObstacleAvoidanceNode(Node):
 
         if front_min > self.safe_distance:
             self._set_state('FORWARD')
-            cmd.twist.linear.x = self.linear_speed
-            cmd.twist.angular.z = 0.0
+            cmd.linear.x = self.linear_speed
+            cmd.angular.z = 0.0
         else:
             self._set_state('AVOIDING')
 
@@ -144,8 +136,8 @@ class ObstacleAvoidanceNode(Node):
                 scan, -(self.front_half_width + self.side_span), -self.front_half_width)
 
             turn_left = left_min >= right_min
-            cmd.twist.linear.x = 0.0
-            cmd.twist.angular.z = self.angular_speed if turn_left else -self.angular_speed
+            cmd.linear.x = 0.0
+            cmd.angular.z = self.angular_speed if turn_left else -self.angular_speed
 
             self.get_logger().info(
                 f'obstacle at {front_min:.2f} m -> turning '
@@ -154,7 +146,6 @@ class ObstacleAvoidanceNode(Node):
                 throttle_duration_sec=1.0,
             )
 
-        cmd.header.stamp = self.get_clock().now().to_msg()
         self.cmd_pub.publish(cmd)
 
     # ------------------------------------------------------------------
@@ -169,15 +160,14 @@ def main(args=None):
     node = ObstacleAvoidanceNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        stop = TwistStamped()
-        stop.header.frame_id = node.frame_id
-        stop.header.stamp = node.get_clock().now().to_msg()
-        node.cmd_pub.publish(stop)  # send a final stop command
+        stop = Twist()
+        if rclpy.ok():
+            node.cmd_pub.publish(stop)
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

@@ -300,9 +300,9 @@
 
   <div class="card" style="margin-top:14px;">
     <div class="drive-head">
-      <h2 style="margin:0;">Manual override</h2>
+      <h2 style="margin:0;">Manual drive</h2>
       <div class="switch-row">
-        <span class="switch-label">Take control<small>fights the autonomous node if both run</small></span>
+        <span class="switch-label">Enable controls<small>Use with sim_robot.launch.py</small></span>
         <label class="switch">
           <input type="checkbox" id="manualToggle">
           <span class="switch-track"></span>
@@ -320,7 +320,7 @@
 
   <p class="footnote">
     Reads <code>/scan</code>, <code>/diff_drive_controller/odom</code> and
-    <code>/diff_drive_controller/cmd_vel</code>, and tunes
+    <code>/cmd_vel</code>, and tunes
     <code>/obstacle_avoidance_node</code> — nothing in your ROS project is
     modified. Requires <code>rosbridge_server</code> running alongside your
     launch file:<br>
@@ -359,7 +359,7 @@
   const NODE_NAME   = '/obstacle_avoidance_node';
   const TOPIC_SCAN  = '/scan';
   const TOPIC_ODOM  = '/diff_drive_controller/odom';
-  const TOPIC_CMDVEL= '/diff_drive_controller/cmd_vel';
+  const TOPIC_CMDVEL= '/cmd_vel';
 
   let ros = null;
   let cmdVelPub = null;
@@ -377,16 +377,38 @@
   }
 
   function connect(url){
-    if (ros) { try{ros.close();}catch(e){} ros=null; }
+    if (ros) disconnect();
     ros = new ROSLIB.Ros({ url });
-    ros.on('connection', () => { setStatus(true); subscribeAll(); loadParams(); });
-    ros.on('close', () => { setStatus(false); if (retryHandle){ clearTimeout(retryHandle); retryHandle=null; } });
-    ros.on('error', () => { setStatus(false, true); if (retryHandle){ clearTimeout(retryHandle); retryHandle=null; } });
+    const connection = ros;
+    ros.on('connection', () => {
+      if (ros !== connection) return;
+      setStatus(true);
+      subscribeAll();
+      loadParams();
+    });
+    ros.on('close', () => { if (ros === connection) resetConnection(false); });
+    ros.on('error', () => { if (ros === connection) resetConnection(true); });
+  }
+
+  function resetConnection(failed){
+    cmdVelPub = null;
+    disableManualDrive();
+    clearTimeout(retryHandle);
+    retryHandle = null;
+    setStatus(false, failed);
+  }
+
+  function disconnect(){
+    disableManualDrive();
+    const connection = ros;
+    ros = null;
+    connection.close();
+    resetConnection(false);
   }
 
   connForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (ros && ros.isConnected) { ros.close(); ros=null; setStatus(false); }
+    if (ros && ros.isConnected) disconnect();
     else connect(wsUrlInput.value.trim());
   });
 
@@ -407,10 +429,10 @@
     new ROSLIB.Topic({ ros, name: TOPIC_ODOM, messageType:'nav_msgs/msg/Odometry' })
       .subscribe((msg) => updateOdom(msg));
 
-    new ROSLIB.Topic({ ros, name: TOPIC_CMDVEL, messageType:'geometry_msgs/msg/TwistStamped' })
+    new ROSLIB.Topic({ ros, name: TOPIC_CMDVEL, messageType:'geometry_msgs/msg/Twist' })
       .subscribe((msg) => updateCmd(msg));
 
-    cmdVelPub = new ROSLIB.Topic({ ros, name: TOPIC_CMDVEL, messageType:'geometry_msgs/msg/TwistStamped' });
+    cmdVelPub = new ROSLIB.Topic({ ros, name: TOPIC_CMDVEL, messageType:'geometry_msgs/msg/Twist' });
   }
 
   // ---------------- parameters ----------------
@@ -576,7 +598,7 @@
 
   function updateCmd(msg){
     lastCmdVelTime = performance.now();
-    const lin = msg.twist.linear.x, ang = msg.twist.angular.z;
+    const lin = msg.linear.x, ang = msg.angular.z;
     gaugeLinVal.textContent = lin.toFixed(2);
     gaugeAngVal.textContent = ang.toFixed(2);
     drawGauge(gaugeLinSvg, lin, 0, Math.max(params.linear_speed*1.4,0.3), 'var(--cyan)');
@@ -640,16 +662,26 @@
   // ---------------- manual drive ----------------
   let driveInterval = null;
 
+  function disableManualDrive(){
+    stopDrive();
+    manualToggle.checked = false;
+    pad.classList.remove('active');
+    pad.querySelectorAll('.pressed').forEach(btn => btn.classList.remove('pressed'));
+  }
+
   manualToggle.addEventListener('change', () => {
-    pad.classList.toggle('active', manualToggle.checked);
-    if (!manualToggle.checked) stopDrive();
+    if (!manualToggle.checked || !ros?.isConnected) {
+      disableManualDrive();
+      return;
+    }
+    pad.classList.add('active');
   });
+  window.addEventListener('blur', disableManualDrive);
 
   function publishTwist(lin, ang){
-    if (!cmdVelPub) return;
+    if (!cmdVelPub || !ros?.isConnected) return;
     cmdVelPub.publish(new ROSLIB.Message({
-      header: { stamp:{sec:0,nanosec:0}, frame_id:'base_link' },
-      twist: { linear:{x:lin,y:0,z:0}, angular:{x:0,y:0,z:ang} }
+      linear:{x:lin,y:0,z:0}, angular:{x:0,y:0,z:ang}
     }));
   }
 
@@ -660,8 +692,10 @@
     driveInterval = setInterval(() => publishTwist(lin*params.linear_speed, ang*params.angular_speed), 100);
   }
   function stopDrive(){
-    if (driveInterval){ clearInterval(driveInterval); driveInterval=null; }
-    if (manualToggle.checked) publishTwist(0,0);
+    if (driveInterval === null) return;
+    clearInterval(driveInterval);
+    driveInterval = null;
+    publishTwist(0,0);
   }
 
   pad.querySelectorAll('button').forEach(btn => {

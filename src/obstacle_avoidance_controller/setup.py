@@ -24,6 +24,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'stamp_velocity = obstacle_avoidance_controller.stamp_velocity:main',
             'obstacle_avoidance_node = obstacle_avoidance_controller.obstacle_avoidance_node:main',
         ],
     },

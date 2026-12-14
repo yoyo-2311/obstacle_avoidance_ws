@@ -26,7 +26,7 @@ If rosdep is new on your machine, run `sudo rosdep init` once, then `rosdep upda
 
 Gazebo simulates a 360° LiDAR and bridges its readings to ROS on `/scan`. The Python node checks the nearest valid reading in the front 60° of the scan. If the front is clear, it drives forward at 0.18 m/s. At 0.60 m or closer, it compares the nearest readings in the left and right sectors and turns in place toward the side with more clearance. It resumes forward motion when the front clears.
 
-The node publishes stamped velocity commands on `/diff_drive_controller/cmd_vel`. The drive controller moves the wheels and publishes odometry on `/diff_drive_controller/odom`. This is reactive obstacle avoidance in simulation.
+The node publishes `geometry_msgs/msg/Twist` on `/cmd_vel`. The simulation stamps those commands and forwards them to the Jazzy drive controller on `/diff_drive_controller/cmd_vel`. The drive controller moves the wheels and publishes odometry on `/diff_drive_controller/odom`. This is reactive obstacle avoidance in simulation.
 
 | Package | Purpose |
 | --- | --- |
@@ -35,9 +35,9 @@ The node publishes stamped velocity commands on `/diff_drive_controller/cmd_vel`
 | `obstacle_robot_bringup` | Launch files, drive controller settings, and RViz |
 | `obstacle_avoidance_controller` | Python avoidance node and its parameters |
 
-The behavior settings are in `src/obstacle_avoidance_controller/config/obstacle_avoidance.yaml`. In a second terminal, source ROS and the workspace setup files, then use `ros2 topic hz /scan` or `ros2 topic echo /diff_drive_controller/cmd_vel` to inspect the running simulation.
+The behavior settings are in `src/obstacle_avoidance_controller/config/obstacle_avoidance.yaml`. In a second terminal, source ROS and the workspace setup files, then use `ros2 topic hz /scan` or `ros2 topic echo /cmd_vel` to inspect the running simulation.
 
-If RViz drops scan messages because it cannot transform the Gazebo sensor frame, check the live scan directly with `ros2 topic hz /scan`. The avoidance node reads the measurements directly from that topic.
+RViz displays the LiDAR scan on `/scan`. The launch file connects Gazebo's scan frame to the robot's `lidar_link` with a static transform.
 
 ## Keyboard control
 
@@ -45,15 +45,14 @@ Launch `sim_robot.launch.py` instead of `autonomous_robot.launch.py`. From a sec
 
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard \
-  --ros-args -p stamped:=true -p use_sim_time:=true \
-  -r cmd_vel:=/diff_drive_controller/cmd_vel
+  --ros-args -p stamped:=false
 ```
 
 Use one velocity command source at a time.
 
 ## Optional dashboard
 
-Install `ros-jazzy-rosbridge-server`, then run `ros2 launch rosbridge_server rosbridge_websocket_launch.xml`. Open `tools/obstacle_robot_console.html` in a browser and connect to `ws://localhost:9090`.
+Install `ros-jazzy-rosbridge-server`, then run `ros2 launch rosbridge_server rosbridge_websocket_launch.xml`. Open `tools/obstacle_robot_console.html` in a browser and connect to `ws://localhost:9090`. The dashboard shows LiDAR, odometry, and `/cmd_vel` commands. Use `autonomous_robot.launch.py` for live parameter tuning and `sim_robot.launch.py` for manual driving from the dashboard.
 
 ## Credits and license
 

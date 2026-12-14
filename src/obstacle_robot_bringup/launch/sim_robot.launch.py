@@ -14,7 +14,7 @@ Brings up the simulation stack only (no autonomous behaviour):
 
 After this launch file, drive the robot manually with:
   ros2 run teleop_twist_keyboard teleop_twist_keyboard \
-    --ros-args -p stamped:=true -r cmd_vel:=/diff_drive_controller/cmd_vel
+    --ros-args -p stamped:=false
 before trusting the autonomous_robot.launch.py behaviour.
 
 NOTE: keep this workspace's path free of spaces (e.g. ~/obstacle_avoidance_ws,
@@ -97,6 +97,22 @@ def generate_launch_description():
         ],
     )
 
+    lidar_transform = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        arguments=[
+            '--frame-id', 'lidar_link',
+            '--child-frame-id', 'obstacle_robot/base_footprint/lidar_sensor',
+        ],
+    )
+
+    velocity_adapter = Node(
+        package='obstacle_avoidance_controller',
+        executable='stamp_velocity',
+        parameters=[{'use_sim_time': True}],
+        remappings=[('cmd_vel_stamped', '/diff_drive_controller/cmd_vel')],
+    )
+
     # 5. Controller spawners, chained so each starts only once the previous
     #    one has actually finished loading/activating.
     jsb_spawner = Node(
@@ -142,6 +158,8 @@ def generate_launch_description():
         robot_state_publisher,
         spawn_entity,
         bridge_node,
+        lidar_transform,
+        velocity_adapter,
         delayed_jsb_spawner,
         delayed_diff_drive_spawner,
         rviz_node,
